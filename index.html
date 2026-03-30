@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Wiwi Tracker <3</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial;
+      background: #ffeef3;
+      display: flex;
+      justify-content: center;
+      padding: 15px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 400px;
+    }
+
+    h2 {
+      text-align: center;
+      color: #ff4d6d;
+    }
+
+    .card {
+      background: white;
+      padding: 15px;
+      border-radius: 12px;
+      margin-bottom: 15px;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+    }
+
+    button {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      margin-top: 5px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .main { background: #ff4d6d; color: white; }
+    .secondary { background: #4da3ff; color: white; margin-top: 15px; }
+    .gray { background: #888; color: white; }
+    .danger { background: #ff2e2e; color: white; }
+
+    select {
+      width: 100%;
+      padding: 10px;
+      margin: 5px 0;
+      border-radius: 8px;
+    }
+
+    .empty {
+      text-align: center;
+      color: #999;
+      font-style: italic;
+    }
+    
+    ul {
+      padding-left: 20px;
+      font-size: 0.9em;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>Wiwi Tracker 💗</h2>
+
+<div class="card">
+  <label>Pee Color</label>
+  <select id="color">
+    <option>Clear</option>
+    <option>Light Yellow</option>
+    <option>Dark Yellow</option>
+    <option>Cloudy</option>
+  </select>
+
+  <label>Volume</label>
+  <select id="volume">
+    <option>Onti</option>
+    <option>Sakto</option>
+    <option>Madami</option>
+  </select>
+
+  <label>Pain Level</label>
+  <select id="pain">
+    <option value="0">0 - No Pain</option>
+    <option value="1">1</option>
+    <option value="2">2</option>
+    <option value="3">3</option>
+    <option value="4">4</option>
+    <option value="5">5 - Moderate</option>
+    <option value="6">6</option>
+    <option value="7">7 - High</option>
+    <option value="8">8</option>
+    <option value="9">9</option>
+    <option value="10">10 - Severe</option>
+  </select>
+
+  <button class="main" onclick="saveLog()">Save Pee Log</button>
+</div>
+
+<div class="card">
+  <label>💧 Water Intake</label>
+  <select id="water">
+    <option value="250">1 Glass (250ml)</option>
+    <option value="500">2 Glasses</option>
+    <option value="750">3 Glasses</option>
+    <option value="1000">4 Glasses</option>
+    <option value="1250">5 Glasses</option>
+  </select>
+
+  <button class="main" onclick="addWater()">Add Water</button>
+  <p id="waterTotal"></p>
+</div>
+
+<div class="card">
+  <h3>📅 Today's Logs</h3>
+  <p id="count"></p>
+  <ul id="logs"></ul>
+  <button class="secondary" onclick="exportPDF()">📄 Export PDF Report</button>
+</div>
+
+<div class="card">
+  <h3>📊 Pee Frequency</h3>
+  <div id="chartContainer">
+    <canvas id="chart"></canvas>
+  </div>
+  <p id="emptyMsg" class="empty"></p>
+</div>
+
+<div class="card">
+  <button class="gray" onclick="resetToday()">🔄 Start New Day</button>
+  <button class="danger" onclick="resetAll()">🗑 Reset All Data</button>
+</div>
+
+</div>
+
+<script>
+let chartInstance = null;
+
+function getToday() {
+  return new Date().toLocaleDateString();
+}
+
+function loadLogs() {
+  let logs = JSON.parse(localStorage.getItem("wiwiLogs")) || [];
+  let today = getToday();
+  let list = document.getElementById("logs");
+  let count = 0;
+
+  list.innerHTML = "";
+
+  logs.forEach(log => {
+    if (log.date === today) {
+      count++;
+      let li = document.createElement("li");
+      li.innerHTML = `<b>${log.time}</b> - ${log.color}, ${log.volume}, Pain: ${log.pain}`;
+      list.appendChild(li);
+    }
+  });
+
+  document.getElementById("count").innerText = "Pee Count Today: " + count;
+
+  drawChart(logs);
+}
+
+function saveLog() {
+  let color = document.getElementById("color").value;
+  let volume = document.getElementById("volume").value;
+  let pain = parseInt(document.getElementById("pain").value);
+
+  if (pain >= 7) {
+    alert("⚠️ High pain detected! Consider seeing a doctor ASAP.");
+  }
+
+  let logs = JSON.parse(localStorage.getItem("wiwiLogs")) || [];
+  let now = new Date();
+
+  logs.push({
+    color,
+    volume,
+    pain,
+    date: now.toLocaleDateString(),
+    time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  });
+
+  localStorage.setItem("wiwiLogs", JSON.stringify(logs));
+  loadLogs();
+}
+
+function addWater() {
+  let water = Number(document.getElementById("water").value);
+  let today = getToday();
+
+  let waterLogs = JSON.parse(localStorage.getItem("waterLogs")) || {};
+  waterLogs[today] = (waterLogs[today] || 0) + water;
+
+  localStorage.setItem("waterLogs", JSON.stringify(waterLogs));
+  showWater();
+}
+
+function showWater() {
+  let today = getToday();
+  let waterLogs = JSON.parse(localStorage.getItem("waterLogs")) || {};
+  document.getElementById("waterTotal").innerText =
+    "Total Today: " + (waterLogs[today] || 0) + " ml";
+}
+
+function drawChart(logs) {
+  let dates = {};
+  logs.forEach(log => {
+    dates[log.date] = (dates[log.date] || 0) + 1;
+  });
+
+  let labels = Object.keys(dates);
+  let data = Object.values(dates);
+
+  if (chartInstance) {
+    chartInstance.destroy();
+  }
+
+  if (data.length === 0) {
+    document.getElementById("emptyMsg").innerText = "No data yet 💗";
+    return;
+  } else {
+    document.getElementById("emptyMsg").innerText = "";
+  }
+
+  chartInstance = new Chart(document.getElementById("chart"), {
+    type: "bar",
+    data: {
+      labels: labels,
+      datasets: [{
+        label: "Pee Count",
+        data: data,
+        backgroundColor: '#ff4d6d'
+      }]
+    }
+  });
+}
+
+// NEW PDF EXPORT FUNCTION
+function exportPDF() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  let logs = JSON.parse(localStorage.getItem("wiwiLogs")) || [];
+  let waterLogs = JSON.parse(localStorage.getItem("waterLogs")) || {};
+
+  doc.setFontSize(18);
+  doc.setTextColor(255, 77, 109);
+  doc.text("Wiwi Tracker Report", 20, 20);
+  
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
+  doc.text(`Generated on: ${new Date().toLocaleString()}`, 20, 30);
+  doc.line(20, 35, 190, 35);
+
+  let y = 45;
+  doc.setFontSize(10);
+  
+  if (logs.length === 0) {
+    doc.text("No data recorded yet.", 20, y);
+  } else {
+    logs.forEach((log, index) => {
+      // Check if we need a new page
+      if (y > 280) {
+        doc.addPage();
+        y = 20;
+      }
+      let text = `${log.date} ${log.time} | Color: ${log.color} | Vol: ${log.volume} | Pain: ${log.pain}`;
+      doc.text(text, 20, y);
+      y += 8;
+    });
+  }
+
+  doc.save("Wiwi_Tracker_Report.pdf");
+}
+
+function resetToday() {
+  if (confirm("Start new day?")) {
+    let logs = JSON.parse(localStorage.getItem("wiwiLogs")) || [];
+    let today = getToday();
+
+    logs = logs.filter(log => log.date !== today);
+    localStorage.setItem("wiwiLogs", JSON.stringify(logs));
+
+    let waterLogs = JSON.parse(localStorage.getItem("waterLogs")) || {};
+    delete waterLogs[today];
+    localStorage.setItem("waterLogs", JSON.stringify(waterLogs));
+
+    if (chartInstance) chartInstance.destroy();
+
+    loadLogs();
+    showWater();
+  }
+}
+
+function resetAll() {
+  if (confirm("Delete ALL data?")) {
+    localStorage.clear();
+
+    if (chartInstance) chartInstance.destroy();
+
+    loadLogs();
+    showWater();
+  }
+}
+
+loadLogs();
+showWater();
+</script>
+
+</body>
+</html>
